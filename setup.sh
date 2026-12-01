@@ -9,7 +9,7 @@ set -e
 echo "=========================================="
 echo "NanoporeToBED - Intelligent Setup"
 echo "=========================================="
-echo "Version: 1.4.1"
+echo "Version: 1.7.1"
 echo "Pipeline: Drag et al. (2025) bioRxiv"
 echo ""
 

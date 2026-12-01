@@ -9,7 +9,7 @@
 
 *Part of the [MethylSense](https://github.com/markusdrag/MethylSense) Package*
 
-[![Version](https://img.shields.io/badge/version-1.7.0-brightgreen.svg)](https://github.com/markusdrag/NanoporeToBED-Pipeline)
+[![Version](https://img.shields.io/badge/version-1.7.1-brightgreen.svg)](https://github.com/markusdrag/NanoporeToBED-Pipeline)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![DOI](https://img.shields.io/badge/DOI-10.1128%2Fjcm.01054--25-orange.svg)](https://doi.org/10.1128/jcm.01054-25)
 
@@ -18,6 +18,21 @@
 #
 
 A comprehensive pipeline for processing Oxford Nanopore Technologies sequencing data with base modifications (5mC) to generate methylation BED files and quality metrics.
+
+## Contents
+
+- [Overview](#overview)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [Single species](#single-species)
+  - [Multiple species](#multiple-species)
+  - [Aligned BAMs](#aligned-bams)
+  - [Parameters](#parameters)
+- [Output](#output)
+- [Summary report](#summary-report)
+- [Citation](#citation)
+
+<a id="overview"></a>
 
 ## Overview
 
@@ -71,6 +86,8 @@ fastq_gpu_hac_mod/
 - Barcode information is extracted from BAM file headers, not directory names
 - Output sample names are formatted as: `<input_dir_name>_b##` (e.g., `sample_A_b01`)
 
+<a id="installation"></a>
+
 ## Installation
 
 ### Quick Automated Setup (Recommended for HPC)
@@ -80,18 +97,16 @@ fastq_gpu_hac_mod/
 git clone https://github.com/markusdrag/NanoporeToBED-Pipeline.git
 cd NanoporeToBED-Pipeline
 
-# Run the setup script
+# Create the conda environment. The script does not take an install path.
 bash setup.sh
-
-# Or specify a custom installation directory
-bash setup.sh /path/to/install/location
 ```
 
 The setup script will:
-- Create all necessary directories
-- Install the pipeline script
-- Create the conda environment automatically
-- Set up example files and documentation
+- Detect Linux, Intel macOS, or Apple Silicon
+- Create the conda environment `nanopore_methylation`
+- Install samtools, minimap2, modkit, Qualimap, and the other tools the pipeline calls
+
+`NanoporeToBED.sh`, the examples, and this README are already in the cloned repository. Setup does not copy them and it does not accept an installation directory.
 
 ### Manual Installation
 
@@ -194,7 +209,11 @@ sbatch NanoporeToBED.sh \
   -t 32
 ```
 
+<a id="usage"></a>
+
 ## Usage
+
+<a id="single-species"></a>
 
 ### Single-Species Mode
 
@@ -218,6 +237,8 @@ Where the input directory should contain your `pass/` folder from Guppy output:
 └── fail/           # Optional, use --include-fail to process
 ```
 
+<a id="multiple-species"></a>
+
 ### Multi-Species Mode
 
 For processing mixed-species sequencing runs where different barcodes correspond to different organisms, use the multi-species flags:
@@ -240,6 +261,8 @@ This example processes barcodes 01-11 as pig samples and barcodes 12-16 as pengu
 
 The pipeline will display the barcode-to-reference mapping at startup and provide a summary of which samples used which reference genome at completion.
 
+<a id="parameters"></a>
+
 ### Parameters
 
 #### Single-Species Mode
@@ -257,6 +280,7 @@ The pipeline will display the barcode-to-reference mapping at startup and provid
 | | `--combine-strands` | Sum both cytosines of each CpG onto the plus-strand coordinate. Default keeps the two strand rows separate | No | false |
 | | `--force` | Re-run merge, alignment, methylation calling, and Qualimap even when those outputs already exist. With `--aligned-bams`, only modkit is re-run | No | false |
 | | `--aligned-bams` | Run modkit on BAMs already aligned to the reference. `-i` is one BAM or a directory of `*.bam` files. Subdirectories are ignored | No | false |
+| | `--skip-qualimap` | Skip Step 4 (Qualimap BAM QC). MethylSense only needs the `modkit` CpG bed files from Step 3 | No | false |
 | `-h` | `--help` | Show help message | No | - |
 
 #### Multi-Species Mode
@@ -275,9 +299,12 @@ The pipeline will display the barcode-to-reference mapping at startup and provid
 | | `--combine-strands` | Sum both cytosines of each CpG onto the plus-strand coordinate. Default keeps the two strand rows separate | No | false |
 | | `--force` | Re-run merge, alignment, methylation calling, and Qualimap even when those outputs already exist. With `--aligned-bams`, only modkit is re-run | No | false |
 | | `--aligned-bams` | Run modkit on BAMs already aligned to the reference. `-i` is one BAM or a directory of `*.bam` files. Subdirectories are ignored | No | false |
+| | `--skip-qualimap` | Skip Step 4 (Qualimap BAM QC). MethylSense only needs the `modkit` CpG bed files from Step 3 | No | false |
 | `-h` | `--help` | Show help message | No | - |
 
 **Note:** Cannot mix single-species (`-ref`) and multi-species (`--multi-mapping`/`--multi-refs`) modes. Choose one mode per run.
+
+<a id="aligned-bams"></a>
 
 ### Aligned BAMs
 
@@ -285,16 +312,13 @@ Use this when the reads are already aligned to the reference and you only want t
 
 `-i` is one BAM file, or a directory. Only `*.bam` files directly in that directory are samples. A subdirectory is ignored.
 
-The sample name is the filename without `.bam`, and without a trailing `.minimap`. `001_ROCK_EDI_b01.minimap.bam` is written as `001_ROCK_EDI_b01.CpG.bed`. The barcode is not added again. If neither a `.bai` nor a `.csi` index is present, the script builds one. That is not a new alignment.
-
 ```bash
 bash NanoporeToBED.sh \
   --aligned-bams \
   -i /path/to/mapped_bam_files \
   -o /path/to/results \
   -ref /path/to/genome.fna \
-  -t 8 \
-  --combine-strands
+  -t 8
 ```
 
 `--combine-strands` writes one row per CpG. Leave it off to keep the plus-strand and minus-strand cytosines as two rows. `-t` is the modkit thread count. The output directory must already exist.
@@ -304,8 +328,6 @@ Add `--force` when a CpG bed from an earlier run is already in the output direct
 ### Strand rows and reruns
 
 By default modkit writes the plus-strand cytosine and the minus-strand cytosine of a CpG as two rows, one base apart. `--combine-strands` adds those counts onto the plus-strand coordinate, so the bed has one row per CpG.
-
-That sum can let a CpG pass a later coverage cutoff when each strand alone is too shallow. It also averages a difference between the two strands. On one shallow cfDNA cohort, coverage 10 gained 1,529 CpGs this way, and 18 of 35 samples still had no site. Separate strand rows remain the default.
 
 `--combine-strands` does not rebuild a bed that is already on disk. A finished output directory needs both switches:
 
@@ -328,6 +350,8 @@ The reference genome should be a single FASTA file:
 /path/to/reference/
 └── genome.fna    # Or genome.fa, genome.fasta
 ```
+
+<a id="output"></a>
 
 ## Output Structure
 
@@ -370,6 +394,8 @@ output_dir/
 3. **Methylation Calling**: Extracts CpG methylation frequencies using modkit
 4. **Quality Control**: Generates comprehensive QC reports using Qualimap
 5. **Summary Report**: Generates statistics and visualisation plots (automatic, or standalone)
+
+<a id="summary-report"></a>
 
 ## Summary Report (generate_summary.R)
 
@@ -562,6 +588,8 @@ for run_id in Run001 Run002 Run003; do
     -t 40
 done
 ```
+
+<a id="citation"></a>
 
 ## Citation
 

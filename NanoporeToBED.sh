@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # NanoporeToBED Pipeline
-# Version: 1.7.0
+# Version: 1.7.1
 
 #SBATCH --job-name=NanoporeToBED
 #SBATCH --output=NanoporeToBED.out
@@ -11,7 +11,7 @@
 #SBATCH --time=72:00:00
 #SBATCH --account YourAccount
 
-VERSION="1.7.0"
+VERSION="1.7.1"
 
 # Resolve the script directory before any later cd, so the summary script is found
 # when this file is started with a relative path.
@@ -152,6 +152,7 @@ expanded_plots=false
 combine_strands=false
 force=false
 aligned_bams=false
+skip_qualimap=false
 multi_mapping=""
 multi_refs=""
 
@@ -175,6 +176,7 @@ while [[ "$#" -gt 0 ]]; do
     --combine-strands) combine_strands=true; shift ;;
     --force) force=true; shift ;;
     --aligned-bams) aligned_bams=true; shift ;;
+    --skip-qualimap) skip_qualimap=true; shift ;;
     -h|--help)
       echo "Usage: $0 -i <input_dir> -o <output_dir> [-ref <reference.fna> | --multi-mapping <ranges> --multi-refs <refs>] [options]"
       echo ""
@@ -197,10 +199,6 @@ while [[ "$#" -gt 0 ]]; do
       echo "  --expanded-plots           Generate extended analysis plots (distribution, QC, comparative)"
       echo "  --combine-strands          Sum both cytosines of each CpG onto the plus-strand coordinate."
       echo "                             Default keeps the plus and minus rows separate."
-      echo "                             Sites with few reads on each strand can then pass a later coverage cutoff."
-      echo "                             A difference between the two strands is averaged."
-      echo "                             On one shallow cfDNA cohort, coverage 10 gained 1,529 CpGs this way,"
-      echo "                             and 18 of 35 samples still had no site."
       echo "                             An existing CpG bed is left unchanged unless --force is also set."
       echo "  --force                    Re-run merge, alignment, methylation calling, and Qualimap"
       echo "                             even when those outputs already exist."
@@ -211,6 +209,8 @@ while [[ "$#" -gt 0 ]]; do
       echo "                             Files in subdirectories are ignored."
       echo "                             Merge, alignment, and Qualimap are not run."
       echo "                             An unaligned merged BAM cannot be used in this mode."
+      echo "  --skip-qualimap            Skip Step 4 (Qualimap BAM QC). MethylSense only"
+      echo "                             needs the modkit CpG bed files from Step 3."
       echo "  -h, --help                 Show this help message"
       echo ""
       echo "Expected input structure:"
@@ -324,6 +324,8 @@ echo "  Dry run mode:       $dry_run"
 echo "  Strands:            $strand_mode"
 if [[ "$aligned_bams" == true ]]; then
   echo "  Pipeline:           aligned BAMs, modkit only"
+elif [[ "$skip_qualimap" == true ]]; then
+  echo "  Pipeline:           full pipeline (Qualimap QC skipped)"
 else
   echo "  Pipeline:           full pipeline"
 fi
@@ -450,7 +452,7 @@ else
   echo ""
 fi
 
-# Sample name for an aligned BAM. 001_ROCK_EDI_b01.minimap.bam becomes 001_ROCK_EDI_b01.
+# Sample name for an aligned BAM. sample_A.minimap.bam becomes sample_A.
 aligned_sample_name() {
   local base
   base=$(basename "$1")
@@ -640,7 +642,7 @@ for sample_path in $sample_dirs; do
       barcode="b00"
     fi
 
-    # Create sample name with barcode suffix (e.g., L07_HUMB_LAB_b03)
+    # Create sample name with barcode suffix (e.g., sample_A_b01)
     sample_name="${input_dir_name}_${barcode}"
   fi
 
@@ -847,6 +849,9 @@ for sample_path in $sample_dirs; do
 
   if [[ "$aligned_bams" == true ]]; then
     echo "Qualimap is not run in aligned-BAM mode."
+    echo ""
+  elif [[ "$skip_qualimap" == true ]]; then
+    echo "Step 4/4: Qualimap QC skipped (--skip-qualimap)"
     echo ""
   else
   # Step 4: Quality control

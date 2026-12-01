@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Example: Multi-Species Run with NanoporeToBED Pipeline v1.5.0
+# Example: Multi-Species Run with NanoporeToBED Pipeline v1.7.1
 # Scenario: 11 Minipigs (barcodes 1-11) + 5 Penguins (barcodes 12-16)
 
 # SLURM headers (adjust for your cluster)

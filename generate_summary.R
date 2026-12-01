@@ -1,8 +1,13 @@
 #!/usr/bin/env Rscript
 
 # NanoporeToBED Pipeline - Summary Statistics and Plots
-# Version: 1.6.0
+# Version: 1.7.1
 # Author: Markus Hodal Drag
+#
+# Changes in 1.7.1:
+#   - Version label matches the pipeline
+#   - Aggregated means use only rows where that field is present
+#   - Missing Qualimap fields stay empty, and those plots are skipped
 #
 # Changes in 1.6.0:
 #   - Added comprehensive qualimap BAM statistics (27 fields)
@@ -189,9 +194,10 @@ aggregate_samples <- function(df) {
         ~ if (all(is.na(.x))) {
           NA_real_
         } else {
-          weights <- number_of_reads
-          weights[is.na(weights)] <- 1
-          weighted.mean(.x, w = weights, na.rm = TRUE)
+          valid <- !is.na(.x)
+          w <- number_of_reads
+          w[is.na(w)] <- 1
+          weighted.mean(.x[valid], w = w[valid])
         }
       ),
       # Pooled std
@@ -245,7 +251,7 @@ output_dir <- args[1]
 expanded_plots <- "--expanded-plots" %in% args
 
 cat("==========================================\n")
-cat("NanoporeToBED Summary Report v1.6.0\n")
+cat("NanoporeToBED Summary Report v1.7.1\n")
 cat("==========================================\n")
 cat("Output directory:", output_dir, "\n")
 cat("\n")
